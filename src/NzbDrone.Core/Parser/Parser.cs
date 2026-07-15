@@ -201,6 +201,14 @@ namespace NzbDrone.Core.Parser
                                                                 string.Empty,
                                                                 RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        // Scene releases often append the release-group's primary type (EP, LP, Single) to the
+        // album name as a marker, but MusicBrainz keeps this as a separate field and never
+        // includes it in the release-group title itself, e.g. "No Name Live" (type: EP) is
+        // released as "...No_Name_Live_EP...". Strip the trailing marker so title matching works.
+        private static readonly RegexReplace AlbumTypeSuffixRegex = new RegexReplace(@"\s+(?:EP|LP|Single)$",
+                                                                string.Empty,
+                                                                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         private static readonly Regex ReleaseGroupRegex = new Regex(@"-(?<releasegroup>[a-z0-9]+(?!.+?(?:MP3|ALAC|FLAC|WEB)))(?<!.*?MP3|ALAC|FLAC|WEB)(?:\b|[-._ ]|$)|[-._ ]\[(?<releasegroup>[a-z0-9]+)\]$",
                                                                 RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -726,6 +734,7 @@ namespace NzbDrone.Core.Parser
             var releaseVersion = matchCollection[0].Groups["version"].Value.Replace('.', ' ').Replace('_', ' ');
             artistName = RequestInfoRegex.Replace(artistName, "").Trim(' ');
             albumTitle = RequestInfoRegex.Replace(albumTitle, "").Trim(' ');
+            albumTitle = AlbumTypeSuffixRegex.Replace(albumTitle).Trim(' ');
             releaseVersion = RequestInfoRegex.Replace(releaseVersion, "").Trim(' ');
 
             int.TryParse(matchCollection[0].Groups["releaseyear"].Value, out var releaseYear);
