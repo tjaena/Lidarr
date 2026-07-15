@@ -143,7 +143,7 @@ namespace NzbDrone.Core.MetadataSource.SkyHook
 
             return albums.Where(album => primaryTypes.Contains(album.Type) &&
                                 ((!album.SecondaryTypes.Any() && secondaryTypes.Contains("Studio")) ||
-                                 album.SecondaryTypes.Any(x => secondaryTypes.Contains(x))) &&
+                                 (album.SecondaryTypes.Any() && album.SecondaryTypes.All(x => secondaryTypes.Contains(x)))) &&
                                 album.ReleaseStatuses.Any(x => releaseStatuses.Contains(x)));
         }
 
