@@ -136,6 +136,113 @@ namespace NzbDrone.Core.Test.MetadataSource.SkyHook
                     .Should().BeEquivalentTo(type.Name == "Studio" ? new List<string>() : new List<string> { type.Name });
         }
 
+        [TestCase(new[] { "Compilation", "Live", "Audio drama" }, new[] { "Audio drama" }, false)]
+        [TestCase(new[] { "Compilation", "Live", "Audio drama" }, new[] { "Compilation", "Live", "Audio drama" }, true)]
+        [TestCase(new[] { "Audio drama" }, new[] { "Audio drama" }, true)]
+        public void should_only_include_album_if_all_secondary_types_are_allowed(string[] albumSecondaryTypes, string[] allowedSecondaryTypes, bool shouldBeIncluded)
+        {
+            _metadataProfile.SecondaryAlbumTypes = SecondaryAlbumType.All
+                .Select(t => new ProfileSecondaryAlbumTypeItem
+                {
+                    SecondaryAlbumType = t,
+                    Allowed = allowedSecondaryTypes.Contains(t.Name)
+                })
+                .ToList();
+
+            var album = new AlbumResource
+            {
+                Type = PrimaryAlbumType.Album.Name,
+                SecondaryTypes = albumSecondaryTypes.ToList(),
+                ReleaseStatuses = new List<string> { ReleaseStatus.Official.Name }
+            };
+
+            Subject.FilterAlbums(new List<AlbumResource> { album }, 1).Should().HaveCount(shouldBeIncluded ? 1 : 0);
+        }
+
+        // Realistic broad profile: multiple primary types + multiple secondary types selected together.
+        // Verifies the "all secondary types must be allowed" rule doesn't break union-style
+        // selections (e.g. wanting both Live and Compilation albums), and only rejects albums
+        // carrying an extra secondary tag that wasn't explicitly permitted.
+        [TestCase(new[] { "Live" }, true)]
+        [TestCase(new[] { "Compilation" }, true)]
+        [TestCase(new[] { "Live", "Compilation" }, true)]
+        [TestCase(new[] { "Live", "Remix" }, false)]
+        [TestCase(new string[] { }, true)]
+        public void should_filter_correctly_with_broad_primary_types_and_multiple_secondary_types(string[] albumSecondaryTypes, bool shouldBeIncluded)
+        {
+            _metadataProfile.PrimaryAlbumTypes = new List<ProfilePrimaryAlbumTypeItem>
+            {
+                new ProfilePrimaryAlbumTypeItem { PrimaryAlbumType = PrimaryAlbumType.Album, Allowed = true },
+                new ProfilePrimaryAlbumTypeItem { PrimaryAlbumType = PrimaryAlbumType.EP, Allowed = true },
+                new ProfilePrimaryAlbumTypeItem { PrimaryAlbumType = PrimaryAlbumType.Single, Allowed = true }
+            };
+
+            _metadataProfile.SecondaryAlbumTypes = SecondaryAlbumType.All
+                .Select(t => new ProfileSecondaryAlbumTypeItem
+                {
+                    SecondaryAlbumType = t,
+                    Allowed = t.Name is "Studio" or "Live" or "Compilation"
+                })
+                .ToList();
+
+            _metadataProfile.ReleaseStatuses = new List<ProfileReleaseStatusItem>
+            {
+                new ProfileReleaseStatusItem { ReleaseStatus = ReleaseStatus.Official, Allowed = true },
+                new ProfileReleaseStatusItem { ReleaseStatus = ReleaseStatus.Bootleg, Allowed = true }
+            };
+
+            var album = new AlbumResource
+            {
+                Type = PrimaryAlbumType.EP.Name,
+                SecondaryTypes = albumSecondaryTypes.ToList(),
+                ReleaseStatuses = new List<string> { ReleaseStatus.Official.Name }
+            };
+
+            Subject.FilterAlbums(new List<AlbumResource> { album }, 1).Should().HaveCount(shouldBeIncluded ? 1 : 0);
+        }
+
+        // A typical "normal music" profile using every attribute type together:
+        // Album+EP+Single primary types, Compilation+Live secondary types, Official+Bootleg statuses.
+        // Confirms the subset rule composes correctly with all three filter dimensions at once.
+        [TestCase("Album", new[] { "Live" }, "Bootleg", true)]
+        [TestCase("EP", new[] { "Compilation", "Live" }, "Official", true)]
+        [TestCase("Single", new string[] { }, "Official", false)] // "Studio" (no secondary type) not allowed in this profile
+        [TestCase("Broadcast", new[] { "Live" }, "Official", false)] // primary type not allowed
+        [TestCase("Album", new[] { "Live", "Remix" }, "Official", false)] // Remix not allowed
+        [TestCase("Album", new[] { "Live" }, "Promotion", false)] // status not allowed
+        public void should_filter_correctly_for_a_typical_music_profile_across_all_dimensions(string primaryType, string[] secondaryTypes, string releaseStatus, bool shouldBeIncluded)
+        {
+            _metadataProfile.PrimaryAlbumTypes = new List<ProfilePrimaryAlbumTypeItem>
+            {
+                new ProfilePrimaryAlbumTypeItem { PrimaryAlbumType = PrimaryAlbumType.Album, Allowed = true },
+                new ProfilePrimaryAlbumTypeItem { PrimaryAlbumType = PrimaryAlbumType.EP, Allowed = true },
+                new ProfilePrimaryAlbumTypeItem { PrimaryAlbumType = PrimaryAlbumType.Single, Allowed = true }
+            };
+
+            _metadataProfile.SecondaryAlbumTypes = SecondaryAlbumType.All
+                .Select(t => new ProfileSecondaryAlbumTypeItem
+                {
+                    SecondaryAlbumType = t,
+                    Allowed = t.Name is "Compilation" or "Live"
+                })
+                .ToList();
+
+            _metadataProfile.ReleaseStatuses = new List<ProfileReleaseStatusItem>
+            {
+                new ProfileReleaseStatusItem { ReleaseStatus = ReleaseStatus.Official, Allowed = true },
+                new ProfileReleaseStatusItem { ReleaseStatus = ReleaseStatus.Bootleg, Allowed = true }
+            };
+
+            var album = new AlbumResource
+            {
+                Type = primaryType,
+                SecondaryTypes = secondaryTypes.ToList(),
+                ReleaseStatuses = new List<string> { releaseStatus }
+            };
+
+            Subject.FilterAlbums(new List<AlbumResource> { album }, 1).Should().HaveCount(shouldBeIncluded ? 1 : 0);
+        }
+
         [TestCaseSource(typeof(ReleaseStatus), "All")]
         public void should_filter_albums_by_release_status(ReleaseStatus type)
         {
