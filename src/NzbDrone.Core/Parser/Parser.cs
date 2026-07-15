@@ -78,6 +78,11 @@ namespace NzbDrone.Core.Parser
             new Regex(@"^(?<artist>.+?)[-](?<album>.+?)[-](?<source>\d?CD|WEB).+?(?<releaseyear>\d{4})",
                 RegexOptions.IgnoreCase | RegexOptions.Compiled),
 
+            // Artist.Album.Quality.Source.Year (dot delimited, no hyphens)
+            // ex. Jack_White.No_Name_Live_EP.24BIT.WEB.FLAC.2025.ENViED
+            new Regex(@"^(?<artist>.+?)\.(?<album>.+?)\.(?:\d+BIT\.)?(?<source>\d?CD|WEB)\..*?(?<releaseyear>\d{4})",
+                RegexOptions.IgnoreCase | RegexOptions.Compiled),
+
             // Artist - Album (Year) Strict
             new Regex(@"^(?:(?<artist>.+?)(?: - )+)(?<album>.+?)\W*(?:\(|\[).+?(?<releaseyear>\d{4})",
                 RegexOptions.IgnoreCase | RegexOptions.Compiled),
